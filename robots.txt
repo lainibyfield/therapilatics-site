@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /forms/
+Disallow: /*.md$
+
+Sitemap: https://therapilatics.com/sitemap.xml
