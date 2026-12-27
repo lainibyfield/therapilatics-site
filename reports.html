@@ -133,9 +133,17 @@ body.paged #app{padding-bottom:150px}
   <div class="btnrow">
     <label class="btn">Load client file<input type="file" id="loadFile" accept=".json" style="display:none" onchange="loadClient(event)"></label>
     <label class="btn">Merge into existing file…<input type="file" id="mergeFile" accept=".json" style="display:none" onchange="mergeClient(event)"></label>
-    <button onclick="if(confirm('Clear all entered data?')){resetData();bind();recalc();}">New client</button>
+    <button onclick="if(confirm('Clear all entered data?')){resetData();bind();recalc();BASE_JSON=BLANK_JSON;draftWrite();}">New client</button>
   </div>
   <p class="note">Record what you see — the page handles left/right, totals, thresholds, and the recommendation. Save at the bottom when you're done. If you've entered a Foundation or Completion retest without first loading the client's existing file, use "Merge into existing file…" — it keeps what you just entered and attaches it to their real record instead of starting a new one.</p>
+
+  <div class="needs" id="draftBar" style="display:none;margin:0 0 16px">
+    <b>Unsaved draft found on this device.</b> <span id="draftInfo"></span>
+    <div class="btnrow" style="margin:10px 0 0">
+      <button type="button" class="primary" onclick="draftRestore()">Restore draft</button>
+      <button type="button" onclick="draftDiscard()">Discard it</button>
+    </div>
+  </div>
 
   <fieldset>
     <legend>Client</legend>
@@ -256,7 +264,7 @@ body.paged #app{padding-bottom:150px}
     <div class="endbar">
       <button class="save" onclick="saveClient()">Save client file</button>
       <button class="go" onclick="generate('initial')">Generate PDF</button>
-      <button onclick="if(confirm('Close this assessment? Anything unsaved is lost.')){resetData();bind();recalc();window.scrollTo(0,0);}">Exit</button>
+      <button onclick="if(confirm('Close this assessment? Anything unsaved is lost.')){resetData();bind();recalc();BASE_JSON=BLANK_JSON;draftWrite();window.scrollTo(0,0);}">Exit</button>
     </div>
   </section>
 
@@ -430,7 +438,7 @@ async function sha256(s){const b=await crypto.subtle.digest("SHA-256",new TextEn
 async function checkGate(){
   const v=document.getElementById("gateCode").value.trim();
   if(await sha256(v)===GATE_HASH){document.getElementById("gate").style.display="none";
-    document.getElementById("app").style.display="block";}
+    document.getElementById("app").style.display="block";offerDraft();}
   else document.getElementById("gateErr").textContent="That code doesn't match.";
 }
 document.getElementById("gateCode").addEventListener("keydown",e=>{if(e.key==="Enter")checkGate();});
@@ -502,8 +510,8 @@ const JOE=[
   how:"Hovering leg parallel to the mat; nose to the centre of the bent knee, chin tucked.",
   low:"core support and limb coordination are limited",mid:"the pieces work separately but not together",high:"core support and coordination are at the standard"},
  {id:"rocker",name:"7 · Open leg rocker",max:3,parts:[{k:"s",label:"Score"}],theme:"hamstring length and balance",
-  how:"Score the more restricted side. Note both grab locations — ankles is full length, above the knee is significant. Legs lifted but hands lower on the leg because of tight hamstrings is a flexibility limit, not a fault: score the shape reached. If the legs drop, the hips swing to get there, or the shape lasts only a moment, that is compensation — 2 at best. Note how many clean rocks, or how long, the shape holds.",
-  ph:"Grab location · clean rocks or hold time",
+  how:"Score the more restricted side. Note both grab locations — ankles is full length, above the knee is significant. Legs lifted but hands lower on the leg because of tight hamstrings is a flexibility limit, not a fault: score the shape reached. If the legs drop, the hips swing to get there, or the shape lasts only a moment, that is compensation — 2 at best. The standard hold is 3 breaths — note how many if fewer.",
+  ph:"Grab location · breaths held",
   low:"hamstring length and sit-bone balance are limited",mid:"balance holds at mid-shin — length is close",high:"full length and balance"},
  {id:"teaser",name:"8 · Teaser",max:3,parts:[{k:"s",label:"Score"}],theme:"core endurance",
   how:"Arms and legs parallel, balanced on the sit bones, through 3 full breath cycles. Note cycles held.",
@@ -637,7 +645,7 @@ function blankRef(){const o={};REF.forEach(g=>g.items.forEach(i=>o[i.id]=""));re
 function resetData(){
   D={schema:"therapilatics-client-v3",
     client:{name:"",first:"",referredBy:"",dob:"",text:"",email:""},
-    initial:{date:"",age:"",sex:"",pain:"",painLoc:"",chief:"",duration:"",begins:"",addFocus:"",gripNA:"",
+    initial:{date:"",age:"",sex:"",pain:"",painLoc:"",chief:"",duration:"",begins:"",freq:"",addFocus:"",gripNA:"",
       ms:blankMS(),joe:blankJoe(),ref:blankRef(),
       strength:{units:"kg",device:"",dom:"",l1:"",l2:"",l3:"",r1:"",r2:"",r3:""},
       photos:blankPhotos()},
@@ -1286,6 +1294,7 @@ function saveClient(){
   const blob=new Blob([JSON.stringify(D,null,2)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=fname;a.click();
   URL.revokeObjectURL(a.href);
+  setBase();draftClear();
 }
 /* Parses and validates a client JSON file, resets D, and merges the file's
    data in field-by-field so any newly-added fields (like Completion's grip
@@ -1326,11 +1335,14 @@ function applyLoadedFile(text){
 }
 function loadClient(ev){
   const file=ev.target.files[0];if(!file)return;
+  collect();
+  if(DRAFT_READY&&isDirty()&&!confirm("Loading a file replaces the unsaved work on screen. Continue?")){ev.target.value="";return;}
   const r=new FileReader();
   r.onload=()=>{
     try{
       applyLoadedFile(r.result);
       bind();recalc();
+      setBase();draftWrite();
     }catch(e){alert("That file isn't a Therapilatics client file.");}
   };
   r.readAsText(file);ev.target.value="";
@@ -1371,11 +1383,60 @@ function mergeClient(ev){
       if(foundationHasData) D.foundation=pendingFoundation;
       if(completionHasData) D.completion=pendingCompletion;
       bind();recalc();
+      BASE_JSON="";draftWrite();
       alert("Merged. "+(foundationHasData?"Foundation ":"")+(foundationHasData&&completionHasData?"and ":"")+(completionHasData?"Completion ":"")+"data from this session is now attached to "+(D.client.name||"this client")+"'s file — Save to write it out.");
     }catch(e){alert("That file isn't a Therapilatics client file — nothing was merged, this session's data is unchanged.");}
   };
   r.readAsText(file);ev.target.value="";
 }
+
+/* ============ DRAFT — HELD ON THIS DEVICE ONLY ============
+   Unsaved work is kept in this browser, on this device. It is never sent anywhere.
+   It is removed when you Save, start a new client, Exit, or load a file over it.
+   A draft only exists while there are changes that are not in a saved file. */
+const DRAFT_KEY="therapilatics-reports-draft";
+let BLANK_JSON="",BASE_JSON="",DRAFT_READY=false,DRAFT_TIMER=null;
+function snap(){return JSON.stringify(D);}
+function isDirty(){const j=snap();return j!==BLANK_JSON&&j!==BASE_JSON;}
+function setBase(){BASE_JSON=snap();}
+function draftWrite(){
+  if(!DRAFT_READY)return;
+  try{
+    collect();
+    if(isDirty()) localStorage.setItem(DRAFT_KEY,JSON.stringify({t:Date.now(),name:D.client.name||"",D:D}));
+    else localStorage.removeItem(DRAFT_KEY);
+  }catch(e){}
+}
+function draftSoon(){if(!DRAFT_READY)return;clearTimeout(DRAFT_TIMER);DRAFT_TIMER=setTimeout(draftWrite,500);}
+function draftClear(){if(!DRAFT_READY)return;clearTimeout(DRAFT_TIMER);try{localStorage.removeItem(DRAFT_KEY);}catch(e){}}
+function draftRead(){try{const d=JSON.parse(localStorage.getItem(DRAFT_KEY)||"null");return d&&d.D?d:null;}catch(e){return null;}}
+function offerDraft(){
+  const d=draftRead();
+  if(!d){DRAFT_READY=true;return;}
+  const when=new Date(d.t).toLocaleString([], {weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+  el("draftInfo").textContent=(d.name?d.name+", ":"No name entered, ")+"last edited "+when+". Saving a client file clears it.";
+  el("draftBar").style.display="block";
+}
+function draftRestore(){
+  const d=draftRead();
+  if(!d){el("draftBar").style.display="none";DRAFT_READY=true;return;}
+  if(isDirty()&&!confirm("Restoring replaces what is on screen now. Continue?"))return;
+  try{applyLoadedFile(JSON.stringify(d.D));bind();recalc();}
+  catch(e){alert("That draft could not be restored.");return;}
+  el("draftBar").style.display="none";DRAFT_READY=true;draftWrite();
+}
+function draftDiscard(){
+  try{localStorage.removeItem(DRAFT_KEY);}catch(e){}
+  el("draftBar").style.display="none";DRAFT_READY=true;
+}
+["input","change"].forEach(t=>document.getElementById("app").addEventListener(t,draftSoon));
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")draftWrite();});
+window.addEventListener("pagehide",draftWrite);
+window.addEventListener("beforeunload",e=>{
+  if(!DRAFT_READY)return;
+  collect();
+  if(isDirty()){e.preventDefault();e.returnValue="";}
+});
 
 /* ============ TABS ============ */
 function showTab(t){
@@ -1704,6 +1765,7 @@ function generate(kind){
 }
 
 buildForm();bind();recalc();pgRender();
+BLANK_JSON=BASE_JSON=snap();
 </script>
 </body>
 </html>
