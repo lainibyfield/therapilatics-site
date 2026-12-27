@@ -30,6 +30,7 @@ header.bar .tag{font-size:11px;color:var(--light);letter-spacing:.08em;text-tran
 .btnrow .primary{background:var(--black);color:var(--white);border-color:var(--black)}
 .btnrow .primary:hover{background:var(--teal-dark);border-color:var(--teal-dark)}
 .note{font-size:12.5px;color:var(--light);margin-bottom:18px}
+.needs{border-left:3px solid var(--teal);background:var(--teal-pale);padding:9px 12px;margin-top:12px;font-size:13px;line-height:1.45}
 .tabs{display:flex;border-bottom:1px solid var(--rule);margin-bottom:20px;flex-wrap:wrap}
 .tabs button{padding:10px 15px;border:0;background:none;font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--light);cursor:pointer;border-bottom:3px solid transparent}
 .tabs button.active{color:var(--black);border-bottom-color:var(--teal)}
@@ -133,6 +134,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--teal);outline-of
       <div><label class="f">First name (used in reports)</label><input type="text" id="c_first"></div>
       <div><label class="f">Referred by</label><input type="text" id="c_ref"></div>
     </div>
+    <div class="row">
+      <div><label class="f">Birthday</label><input type="date" id="c_dob" oninput="recalc()"></div>
+      <div><label class="f">Mobile number for texts — optional</label><input type="tel" id="c_text" inputmode="tel" autocomplete="off" oninput="recalc()"></div>
+      <div><label class="f">Email — optional</label><input type="email" id="c_email" autocomplete="off" oninput="recalc()"></div>
+    </div>
+    <div class="needs" id="stillNeeds" style="display:none"></div>
   </fieldset>
 
   <div class="tabs">
@@ -475,10 +482,12 @@ const JOE=[
   how:"Hovering leg parallel to the mat; nose to the centre of the bent knee, chin tucked.",
   low:"core support and limb coordination are limited",mid:"the pieces work separately but not together",high:"core support and coordination are at the standard"},
  {id:"rocker",name:"7 · Open leg rocker",max:3,parts:[{k:"s",label:"Score"}],theme:"hamstring length and balance",
-  how:"Score the more restricted side. Note both grab locations — ankles is full length, above the knee is significant.",
+  how:"Score the more restricted side. Note both grab locations — ankles is full length, above the knee is significant. Legs lifted but hands lower on the leg because of tight hamstrings is a flexibility limit, not a fault: score the shape reached. If the legs drop, the hips swing to get there, or the shape lasts only a moment, that is compensation — 2 at best. Note how many clean rocks, or how long, the shape holds.",
+  ph:"Grab location · clean rocks or hold time",
   low:"hamstring length and sit-bone balance are limited",mid:"balance holds at mid-shin — length is close",high:"full length and balance"},
  {id:"teaser",name:"8 · Teaser",max:3,parts:[{k:"s",label:"Score"}],theme:"core endurance",
   how:"Arms and legs parallel, balanced on the sit bones, through 3 full breath cycles. Note cycles held.",
+  ph:"Breath cycles held",
   low:"core endurance and breath don't yet hold the position",mid:"the position is there but breathing changes the shape",high:"core endurance holds under load with full breath"},
  {id:"headknee",name:"9 · Head to knee",max:6,theme:"hip rotation and side-body length",
   parts:[{k:"r",label:"Right"},{k:"l",label:"Left"}],
@@ -607,7 +616,7 @@ function blankJoe(){const o={};JOE.forEach(j=>{o[j.id]={};j.parts.forEach(p=>o[j
 function blankRef(){const o={};REF.forEach(g=>g.items.forEach(i=>o[i.id]=""));return o;}
 function resetData(){
   D={schema:"therapilatics-client-v3",
-    client:{name:"",first:"",referredBy:""},
+    client:{name:"",first:"",referredBy:"",dob:"",text:"",email:""},
     initial:{date:"",age:"",sex:"",pain:"",painLoc:"",chief:"",duration:"",begins:"",addFocus:"",gripNA:"",
       ms:blankMS(),joe:blankJoe(),ref:blankRef(),
       strength:{units:"kg",device:"",dom:"",l1:"",l2:"",l3:"",r1:"",r2:"",r3:""},
@@ -648,7 +657,7 @@ function joeHTML(sfx){
     const sub=j.parts.length>1?`<div class="sub" id="joesub_${j.id}${sfx}">Subtotal: — / ${j.max}</div>`:"";
     return `<div class="item"><div class="q">${j.name} <span style="color:var(--light);font-weight:400">· max ${j.max}</span></div>
       <div class="how">${j.how}</div><div class="ctrls">${parts}</div>${sub}
-      <div class="ctrls" style="margin-top:6px"><input type="text" id="joen_${j.id}${sfx}" placeholder="Note (optional)"></div></div>`;
+      <div class="ctrls" style="margin-top:6px"><input type="text" id="joen_${j.id}${sfx}" placeholder="${j.ph||"Note (optional)"}"></div></div>`;
   }).join("");
 }
 function refHTML(sfx){
@@ -749,7 +758,7 @@ function collectPhase(ph){
   REF.forEach(g=>g.items.forEach(i=>o.ref[i.id]=v(`ref_${i.id}${sfx}`)));
 }
 function collect(){
-  D.client={name:v("c_name"),first:v("c_first"),referredBy:v("c_ref")};
+  D.client={name:v("c_name"),first:v("c_first"),referredBy:v("c_ref"),dob:v("c_dob"),text:v("c_text"),email:v("c_email")};
   Object.assign(D.initial,{date:v("k_date"),age:v("k_age"),sex:v("k_sex"),pain:v("k_pain"),painLoc:v("k_painloc"),chief:v("k_chief"),
     duration:v("k_dur"),begins:v("k_begins"),freq:v("k_freq"),addFocus:v("k_addfocus"),gripNA:v("st_na"),
     strength:{units:v("st_units")||"kg",device:v("st_device"),dom:v("st_dom"),
@@ -770,6 +779,7 @@ function collect(){
 function set(id,val){const e=el(id);if(e)e.value=val??"";}
 function bind(){
   set("c_name",D.client.name);set("c_first",D.client.first);set("c_ref",D.client.referredBy);
+  set("c_dob",D.client.dob);set("c_text",D.client.text);set("c_email",D.client.email);
   const i=D.initial;
   set("k_date",i.date);set("k_age",i.age);set("k_sex",i.sex);set("k_pain",i.pain);set("k_painloc",i.painLoc);set("k_chief",i.chief);
   set("k_dur",i.duration);set("k_begins",i.begins);set("k_freq",i.freq);set("k_addfocus",i.addFocus);set("st_na",i.gripNA);
@@ -1133,8 +1143,26 @@ function generatedFocus(o){
 }
 
 /* ============ RECALC ============ */
+/* Information added to the form after earlier reports were written. A client file
+   loaded from before shows what it still lacks. Add a line here to track anything new. */
+const STILL_NEEDED=[
+ {key:"dob",label:"birthday"},
+ {key:"text",label:"mobile number for texts",optional:true},
+ {key:"email",label:"email",optional:true}
+];
+function renderStillNeeds(){
+  const box=el("stillNeeds");if(!box)return;
+  const miss=STILL_NEEDED.filter(x=>!(D.client[x.key]||"").trim());
+  const need=miss.filter(x=>!x.optional).map(x=>x.label), opt=miss.filter(x=>x.optional).map(x=>x.label);
+  const parts=[];
+  if(need.length) parts.push("<b>Still needs:</b> "+need.join(", ")+".");
+  if(opt.length) parts.push("<b>Optional, not yet collected:</b> "+opt.join(", ")+".");
+  box.innerHTML=parts.join(" ");
+  box.style.display=parts.length?"block":"none";
+}
 function recalc(){
   collect();
+  renderStillNeeds();
   PHASES.forEach(ph=>{
     const sfx=SUF[ph],o=D[ph];
     const ms=msScore(o),joe=joeScore(o),ref=refScore(o);
