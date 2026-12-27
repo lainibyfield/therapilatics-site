@@ -30,6 +30,7 @@ header.bar .tag{font-size:11px;color:var(--light);letter-spacing:.08em;text-tran
 .btnrow .primary{background:var(--black);color:var(--white);border-color:var(--black)}
 .btnrow .primary:hover{background:var(--teal-dark);border-color:var(--teal-dark)}
 .note{font-size:12.5px;color:var(--light);margin-bottom:18px}
+.needs{border-left:3px solid var(--teal);background:var(--teal-pale);padding:9px 12px;margin-top:12px;font-size:13px;line-height:1.45}
 .tabs{display:flex;border-bottom:1px solid var(--rule);margin-bottom:20px;flex-wrap:wrap}
 .tabs button{padding:10px 15px;border:0;background:none;font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--light);cursor:pointer;border-bottom:3px solid transparent}
 .tabs button.active{color:var(--black);border-bottom-color:var(--teal)}
@@ -40,7 +41,7 @@ legend{font-family:'Barlow Condensed',sans-serif;font-size:14px;letter-spacing:.
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:10px}
 .row:last-child{margin-bottom:0}
 label.f{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--light);margin-bottom:4px}
-input[type=text],input[type=date],input[type=number],select,textarea{width:100%;padding:9px 10px;border:1px solid var(--rule);background:var(--white);color:var(--body);font-family:'Barlow',sans-serif;font-size:14px}
+input[type=text],input[type=date],input[type=number],input[type=tel],input[type=email],select,textarea{width:100%;padding:9px 10px;border:1px solid var(--rule);background:var(--white);color:var(--body);font-family:'Barlow',sans-serif;font-size:14px}
 textarea{min-height:62px;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--teal);outline-offset:0}
 .item{border-bottom:1px solid var(--grey);padding:11px 0}
@@ -73,6 +74,16 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--teal);outline-of
 .endbar .go{background:var(--teal-dark);color:#fff;border-color:var(--teal-dark)}
 .endbar .go:hover{background:var(--black);border-color:var(--black)}
 .endbar .save{background:var(--black);color:#fff;border-color:var(--black)}
+body.paged section.panel > *:not(.pgon){display:none}
+body.paged #app{padding-bottom:150px}
+#pager{position:fixed;left:0;right:0;bottom:0;z-index:50;background:#fff;border-top:2px solid var(--black);padding:8px 12px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+#pager.all .pgrow:first-child,#pager.all #pgBack,#pager.all #pgSave,#pager.all #pgNext{display:none}
+#pager .pgrow{display:flex;gap:8px;width:100%;max-width:900px;margin:0 auto}
+#pager button,#pager select{min-height:44px;padding:0 10px;border:1px solid var(--rule);background:#fff;color:var(--body);font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:.07em;text-transform:uppercase;cursor:pointer}
+#pager button{flex:1}
+#pager select{flex:1;width:100%;text-transform:none;letter-spacing:.02em;font-size:15px;font-weight:600;color:var(--black)}
+#pager button.nx{background:var(--black);color:var(--white);border-color:var(--black)}
+#pager button:disabled{opacity:.35;cursor:default}
 #report{display:none}
 @media print{body{background:#fff}#app,#gate{display:none!important}#report{display:block;font-size:11pt;color:var(--body)}}
 #report .rp-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6pt}
@@ -122,9 +133,17 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--teal);outline-of
   <div class="btnrow">
     <label class="btn">Load client file<input type="file" id="loadFile" accept=".json" style="display:none" onchange="loadClient(event)"></label>
     <label class="btn">Merge into existing file…<input type="file" id="mergeFile" accept=".json" style="display:none" onchange="mergeClient(event)"></label>
-    <button onclick="if(confirm('Clear all entered data?')){resetData();bind();recalc();}">New client</button>
+    <button onclick="if(confirm('Clear all entered data?')){resetData();bind();recalc();BASE_JSON=BLANK_JSON;draftWrite();}">New client</button>
   </div>
   <p class="note">Record what you see — the page handles left/right, totals, thresholds, and the recommendation. Save at the bottom when you're done. If you've entered a Foundation or Completion retest without first loading the client's existing file, use "Merge into existing file…" — it keeps what you just entered and attaches it to their real record instead of starting a new one.</p>
+
+  <div class="needs" id="draftBar" style="display:none;margin:0 0 16px">
+    <b>Unsaved draft found on this device.</b> <span id="draftInfo"></span>
+    <div class="btnrow" style="margin:10px 0 0">
+      <button type="button" class="primary" onclick="draftRestore()">Restore draft</button>
+      <button type="button" onclick="draftDiscard()">Discard it</button>
+    </div>
+  </div>
 
   <fieldset>
     <legend>Client</legend>
@@ -133,6 +152,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--teal);outline-of
       <div><label class="f">First name (used in reports)</label><input type="text" id="c_first"></div>
       <div><label class="f">Referred by</label><input type="text" id="c_ref"></div>
     </div>
+    <div class="row">
+      <div><label class="f">Birthday</label><input type="date" id="c_dob" oninput="recalc()"></div>
+      <div><label class="f">Mobile number for texts — optional</label><input type="tel" id="c_text" inputmode="tel" autocomplete="off" oninput="recalc()"></div>
+      <div><label class="f">Email — optional</label><input type="email" id="c_email" autocomplete="off" oninput="recalc()"></div>
+    </div>
+    <div class="needs" id="stillNeeds" style="display:none"></div>
   </fieldset>
 
   <div class="tabs">
@@ -239,7 +264,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--teal);outline-of
     <div class="endbar">
       <button class="save" onclick="saveClient()">Save client file</button>
       <button class="go" onclick="generate('initial')">Generate PDF</button>
-      <button onclick="if(confirm('Close this assessment? Anything unsaved is lost.')){resetData();bind();recalc();window.scrollTo(0,0);}">Exit</button>
+      <button onclick="if(confirm('Close this assessment? Anything unsaved is lost.')){resetData();bind();recalc();BASE_JSON=BLANK_JSON;draftWrite();window.scrollTo(0,0);}">Exit</button>
     </div>
   </section>
 
@@ -391,6 +416,16 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--teal);outline-of
       <button class="go" onclick="generate('completion')">Generate PDF</button>
     </div>
   </section>
+
+  <div id="pager" aria-label="Form pages">
+    <div class="pgrow"><select id="pgSel" onchange="pgJump(+this.value)" aria-label="Jump to page"></select></div>
+    <div class="pgrow">
+      <button type="button" id="pgBack" onclick="pgGo(-1)">&lsaquo; Back</button>
+      <button type="button" id="pgSave" onclick="saveClient()">Save</button>
+      <button type="button" id="pgMode" onclick="pgToggle()">Show all</button>
+      <button type="button" id="pgNext" class="nx" onclick="pgGo(1)">Next &rsaquo;</button>
+    </div>
+  </div>
 </div>
 
 <div id="report"></div>
@@ -403,7 +438,7 @@ async function sha256(s){const b=await crypto.subtle.digest("SHA-256",new TextEn
 async function checkGate(){
   const v=document.getElementById("gateCode").value.trim();
   if(await sha256(v)===GATE_HASH){document.getElementById("gate").style.display="none";
-    document.getElementById("app").style.display="block";}
+    document.getElementById("app").style.display="block";offerDraft();}
   else document.getElementById("gateErr").textContent="That code doesn't match.";
 }
 document.getElementById("gateCode").addEventListener("keydown",e=>{if(e.key==="Enter")checkGate();});
@@ -475,10 +510,12 @@ const JOE=[
   how:"Hovering leg parallel to the mat; nose to the centre of the bent knee, chin tucked.",
   low:"core support and limb coordination are limited",mid:"the pieces work separately but not together",high:"core support and coordination are at the standard"},
  {id:"rocker",name:"7 · Open leg rocker",max:3,parts:[{k:"s",label:"Score"}],theme:"hamstring length and balance",
-  how:"Score the more restricted side. Note both grab locations — ankles is full length, above the knee is significant.",
+  how:"Score the more restricted side. Note both grab locations — ankles is full length, above the knee is significant. Legs lifted but hands lower on the leg because of tight hamstrings is a flexibility limit, not a fault: score the shape reached. If the legs drop, the hips swing to get there, or the shape lasts only a moment, that is compensation — 2 at best. The standard hold is 3 breaths — note how many if fewer.",
+  ph:"Grab location · breaths held",
   low:"hamstring length and sit-bone balance are limited",mid:"balance holds at mid-shin — length is close",high:"full length and balance"},
  {id:"teaser",name:"8 · Teaser",max:3,parts:[{k:"s",label:"Score"}],theme:"core endurance",
   how:"Arms and legs parallel, balanced on the sit bones, through 3 full breath cycles. Note cycles held.",
+  ph:"Breath cycles held",
   low:"core endurance and breath don't yet hold the position",mid:"the position is there but breathing changes the shape",high:"core endurance holds under load with full breath"},
  {id:"headknee",name:"9 · Head to knee",max:6,theme:"hip rotation and side-body length",
   parts:[{k:"r",label:"Right"},{k:"l",label:"Left"}],
@@ -607,8 +644,8 @@ function blankJoe(){const o={};JOE.forEach(j=>{o[j.id]={};j.parts.forEach(p=>o[j
 function blankRef(){const o={};REF.forEach(g=>g.items.forEach(i=>o[i.id]=""));return o;}
 function resetData(){
   D={schema:"therapilatics-client-v3",
-    client:{name:"",first:"",referredBy:""},
-    initial:{date:"",age:"",sex:"",pain:"",painLoc:"",chief:"",duration:"",begins:"",addFocus:"",gripNA:"",
+    client:{name:"",first:"",referredBy:"",dob:"",text:"",email:""},
+    initial:{date:"",age:"",sex:"",pain:"",painLoc:"",chief:"",duration:"",begins:"",freq:"",addFocus:"",gripNA:"",
       ms:blankMS(),joe:blankJoe(),ref:blankRef(),
       strength:{units:"kg",device:"",dom:"",l1:"",l2:"",l3:"",r1:"",r2:"",r3:""},
       photos:blankPhotos()},
@@ -648,7 +685,7 @@ function joeHTML(sfx){
     const sub=j.parts.length>1?`<div class="sub" id="joesub_${j.id}${sfx}">Subtotal: — / ${j.max}</div>`:"";
     return `<div class="item"><div class="q">${j.name} <span style="color:var(--light);font-weight:400">· max ${j.max}</span></div>
       <div class="how">${j.how}</div><div class="ctrls">${parts}</div>${sub}
-      <div class="ctrls" style="margin-top:6px"><input type="text" id="joen_${j.id}${sfx}" placeholder="Note (optional)"></div></div>`;
+      <div class="ctrls" style="margin-top:6px"><input type="text" id="joen_${j.id}${sfx}" placeholder="${j.ph||"Note (optional)"}"></div></div>`;
   }).join("");
 }
 function refHTML(sfx){
@@ -749,7 +786,7 @@ function collectPhase(ph){
   REF.forEach(g=>g.items.forEach(i=>o.ref[i.id]=v(`ref_${i.id}${sfx}`)));
 }
 function collect(){
-  D.client={name:v("c_name"),first:v("c_first"),referredBy:v("c_ref")};
+  D.client={name:v("c_name"),first:v("c_first"),referredBy:v("c_ref"),dob:v("c_dob"),text:v("c_text"),email:v("c_email")};
   Object.assign(D.initial,{date:v("k_date"),age:v("k_age"),sex:v("k_sex"),pain:v("k_pain"),painLoc:v("k_painloc"),chief:v("k_chief"),
     duration:v("k_dur"),begins:v("k_begins"),freq:v("k_freq"),addFocus:v("k_addfocus"),gripNA:v("st_na"),
     strength:{units:v("st_units")||"kg",device:v("st_device"),dom:v("st_dom"),
@@ -770,6 +807,7 @@ function collect(){
 function set(id,val){const e=el(id);if(e)e.value=val??"";}
 function bind(){
   set("c_name",D.client.name);set("c_first",D.client.first);set("c_ref",D.client.referredBy);
+  set("c_dob",D.client.dob);set("c_text",D.client.text);set("c_email",D.client.email);
   const i=D.initial;
   set("k_date",i.date);set("k_age",i.age);set("k_sex",i.sex);set("k_pain",i.pain);set("k_painloc",i.painLoc);set("k_chief",i.chief);
   set("k_dur",i.duration);set("k_begins",i.begins);set("k_freq",i.freq);set("k_addfocus",i.addFocus);set("st_na",i.gripNA);
@@ -1133,8 +1171,26 @@ function generatedFocus(o){
 }
 
 /* ============ RECALC ============ */
+/* Information added to the form after earlier reports were written. A client file
+   loaded from before shows what it still lacks. Add a line here to track anything new. */
+const STILL_NEEDED=[
+ {key:"dob",label:"birthday"},
+ {key:"text",label:"mobile number for texts",optional:true},
+ {key:"email",label:"email",optional:true}
+];
+function renderStillNeeds(){
+  const box=el("stillNeeds");if(!box)return;
+  const miss=STILL_NEEDED.filter(x=>!(D.client[x.key]||"").trim());
+  const need=miss.filter(x=>!x.optional).map(x=>x.label), opt=miss.filter(x=>x.optional).map(x=>x.label);
+  const parts=[];
+  if(need.length) parts.push("<b>Still needs:</b> "+need.join(", ")+".");
+  if(opt.length) parts.push("<b>Optional, not yet collected:</b> "+opt.join(", ")+".");
+  box.innerHTML=parts.join(" ");
+  box.style.display=parts.length?"block":"none";
+}
 function recalc(){
   collect();
+  renderStillNeeds();
   PHASES.forEach(ph=>{
     const sfx=SUF[ph],o=D[ph];
     const ms=msScore(o),joe=joeScore(o),ref=refScore(o);
@@ -1238,6 +1294,7 @@ function saveClient(){
   const blob=new Blob([JSON.stringify(D,null,2)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=fname;a.click();
   URL.revokeObjectURL(a.href);
+  setBase();draftClear();
 }
 /* Parses and validates a client JSON file, resets D, and merges the file's
    data in field-by-field so any newly-added fields (like Completion's grip
@@ -1278,11 +1335,14 @@ function applyLoadedFile(text){
 }
 function loadClient(ev){
   const file=ev.target.files[0];if(!file)return;
+  collect();
+  if(DRAFT_READY&&isDirty()&&!confirm("Loading a file replaces the unsaved work on screen. Continue?")){ev.target.value="";return;}
   const r=new FileReader();
   r.onload=()=>{
     try{
       applyLoadedFile(r.result);
       bind();recalc();
+      setBase();draftWrite();
     }catch(e){alert("That file isn't a Therapilatics client file.");}
   };
   r.readAsText(file);ev.target.value="";
@@ -1323,18 +1383,114 @@ function mergeClient(ev){
       if(foundationHasData) D.foundation=pendingFoundation;
       if(completionHasData) D.completion=pendingCompletion;
       bind();recalc();
+      BASE_JSON="";draftWrite();
       alert("Merged. "+(foundationHasData?"Foundation ":"")+(foundationHasData&&completionHasData?"and ":"")+(completionHasData?"Completion ":"")+"data from this session is now attached to "+(D.client.name||"this client")+"'s file — Save to write it out.");
     }catch(e){alert("That file isn't a Therapilatics client file — nothing was merged, this session's data is unchanged.");}
   };
   r.readAsText(file);ev.target.value="";
 }
 
+/* ============ DRAFT — HELD ON THIS DEVICE ONLY ============
+   Unsaved work is kept in this browser, on this device. It is never sent anywhere.
+   It is removed when you Save, start a new client, Exit, or load a file over it.
+   A draft only exists while there are changes that are not in a saved file. */
+const DRAFT_KEY="therapilatics-reports-draft";
+let BLANK_JSON="",BASE_JSON="",DRAFT_READY=false,DRAFT_TIMER=null;
+function snap(){return JSON.stringify(D);}
+function isDirty(){const j=snap();return j!==BLANK_JSON&&j!==BASE_JSON;}
+function setBase(){BASE_JSON=snap();}
+function draftWrite(){
+  if(!DRAFT_READY)return;
+  try{
+    collect();
+    if(isDirty()) localStorage.setItem(DRAFT_KEY,JSON.stringify({t:Date.now(),name:D.client.name||"",D:D}));
+    else localStorage.removeItem(DRAFT_KEY);
+  }catch(e){}
+}
+function draftSoon(){if(!DRAFT_READY)return;clearTimeout(DRAFT_TIMER);DRAFT_TIMER=setTimeout(draftWrite,500);}
+function draftClear(){if(!DRAFT_READY)return;clearTimeout(DRAFT_TIMER);try{localStorage.removeItem(DRAFT_KEY);}catch(e){}}
+function draftRead(){try{const d=JSON.parse(localStorage.getItem(DRAFT_KEY)||"null");return d&&d.D?d:null;}catch(e){return null;}}
+function offerDraft(){
+  const d=draftRead();
+  if(!d){DRAFT_READY=true;return;}
+  const when=new Date(d.t).toLocaleString([], {weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+  el("draftInfo").textContent=(d.name?d.name+", ":"No name entered, ")+"last edited "+when+". Saving a client file clears it.";
+  el("draftBar").style.display="block";
+}
+function draftRestore(){
+  const d=draftRead();
+  if(!d){el("draftBar").style.display="none";DRAFT_READY=true;return;}
+  if(isDirty()&&!confirm("Restoring replaces what is on screen now. Continue?"))return;
+  try{applyLoadedFile(JSON.stringify(d.D));bind();recalc();}
+  catch(e){alert("That draft could not be restored.");return;}
+  el("draftBar").style.display="none";DRAFT_READY=true;draftWrite();
+}
+function draftDiscard(){
+  try{localStorage.removeItem(DRAFT_KEY);}catch(e){}
+  el("draftBar").style.display="none";DRAFT_READY=true;
+}
+["input","change"].forEach(t=>document.getElementById("app").addEventListener(t,draftSoon));
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")draftWrite();});
+window.addEventListener("pagehide",draftWrite);
+window.addEventListener("beforeunload",e=>{
+  if(!DRAFT_READY)return;
+  collect();
+  if(isDirty()){e.preventDefault();e.returnValue="";}
+});
+
 /* ============ TABS ============ */
 function showTab(t){
   document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));
   document.querySelectorAll("section.panel").forEach(p=>p.classList.toggle("active",p.id==="panel-"+t));
+  curTab=t;pgRender();
   window.scrollTo(0,0);
 }
+
+/* ============ PAGED VIEW ============
+   Each fieldset is one page. Anything after the last fieldset (the Begins / sessions row
+   and the Save / Generate buttons) rides along with the last page. "Show all" returns
+   to the single long form. Nothing here touches the data. */
+let PAGED=true, curTab="initial";
+const PG={initial:0,foundation:0,completion:0};
+function pgPages(tab){
+  const pages=[];
+  [...el("panel-"+tab).children].forEach(c=>{
+    if(c.tagName==="FIELDSET"||!pages.length) pages.push([c]); else pages[pages.length-1].push(c);
+  });
+  return pages;
+}
+function pgTitle(els){const l=els[0].querySelector("legend");return l?l.textContent:"";}
+function pgRender(){
+  const pages=pgPages(curTab);
+  PG[curTab]=Math.max(0,Math.min(PG[curTab],pages.length-1));
+  const i=PG[curTab];
+  document.body.classList.toggle("paged",PAGED);
+  document.querySelectorAll("section.panel > *").forEach(c=>c.classList.remove("pgon"));
+  pages[i].forEach(c=>c.classList.add("pgon"));
+  el("pager").classList.toggle("all",!PAGED);
+  const sel=el("pgSel");
+  sel.innerHTML=pages.map((p,n)=>`<option value="${n}">${n+1} of ${pages.length} · ${pgTitle(p).replace(/&/g,"&amp;").replace(/</g,"&lt;")}</option>`).join("");
+  sel.value=String(i);
+  el("pgBack").disabled=i===0;
+  el("pgNext").disabled=i===pages.length-1;
+  el("pgMode").textContent=PAGED?"Show all":"Pages";
+}
+function pgJump(n){PG[curTab]=n;pgRender();document.querySelector(".tabs").scrollIntoView();}
+function pgGo(d){pgJump(PG[curTab]+d);}
+function pgToggle(){PAGED=!PAGED;pgRender();if(PAGED)document.querySelector(".tabs").scrollIntoView();}
+(function(){
+  let x0=0,y0=0,ok=false;
+  const app=document.getElementById("app");
+  app.addEventListener("touchstart",e=>{
+    const t=e.touches[0];x0=t.clientX;y0=t.clientY;
+    ok=PAGED&&e.touches.length===1&&!e.target.closest("input,select,textarea,button,label,#pager");
+  },{passive:true});
+  app.addEventListener("touchend",e=>{
+    if(!ok)return;ok=false;
+    const t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;
+    if(Math.abs(dx)>70&&Math.abs(dx)>1.8*Math.abs(dy)) pgGo(dx<0?1:-1);
+  },{passive:true});
+})();
 
 /* ============ REPORTS ============ */
 const CRED="Laini Byfield · Third Degree, Romana Kryzanowska Lineage — Real Pilates NYC · B.S. Engineering, MIT · NBC-HWC";
@@ -1608,7 +1764,8 @@ function generate(kind){
   window.print();
 }
 
-buildForm();bind();recalc();
+buildForm();bind();recalc();pgRender();
+BLANK_JSON=BASE_JSON=snap();
 </script>
 </body>
 </html>
